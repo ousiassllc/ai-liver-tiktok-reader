@@ -172,7 +172,8 @@ describe('WebSocket Integration Test', () => {
       expect(mockConnectionManager.addClient).toHaveBeenCalledWith(
         'testuser',
         expect.any(Object),
-        'test-session-123'
+        'test-session-123',
+        null
       );
       done();
     });

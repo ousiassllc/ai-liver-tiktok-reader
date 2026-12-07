@@ -11,6 +11,7 @@ import { logger } from '../utils/logger';
 import { hashForLog } from '../utils/hash-for-log';
 import { BackendApiService } from './backend-api-service';
 import { ViewerCountForwarder } from './viewer-count-forwarder';
+import { backendSaveUnavailableJson } from './ingress/ingress-credential';
 import {
   handleCommentEvent,
   handleGiftEvent,
@@ -31,6 +32,8 @@ export class TikTokService {
   // Issue #615: WebcastEvent.ROOM_USER → backend への転送は 300 行制限を守るため
   // 別モジュール ViewerCountForwarder に切り出している。
   private readonly viewerCountForwarder: ViewerCountForwarder;
+  // Issue #2905: connect / disconnect の世代。await 中に disconnect されたら connect を取り消す。
+  private generation = 0;
 
   constructor(backendApi?: BackendApiService) {
     // refine-sweep iter-3 backend MAJOR: 以前は BackendApiService の import が完全に
@@ -75,14 +78,23 @@ export class TikTokService {
    * @param username TikTok配信者のユーザー名
    * @param sessionId セッションID
   * @param ws WebSocketクライアント（オプション、マルチインスタンス時は不要）
+  * @param renderToken Issue #2905: backend 保存用資格の発行・更新に使う render token。無い接続は保存しない。
   */
-  async connect(username: string, sessionId: string, ws?: WebSocket): Promise<void> {
+  async connect(username: string, sessionId: string, ws?: WebSocket, renderToken?: () => string | null): Promise<void> {
     let connection: TikTokLiveConnection | null = null;
+    // Issue #2905: この connect の世代と、開始した資格か。await 中の disconnect（世代が進む）を検知し、
+    // connection の代入前に失敗しても自分の資格だけを破棄する。
+    const generation = ++this.generation;
+    let startedCredential = false;
     try {
       this.ws = ws || null;
       // refine-sweep iter-3 backend MAJOR: sessionId を保持して handleGift から
       // BackendApiService.sendGift の session_id フィールドに渡す。
       this.sessionId = sessionId;
+      // Issue #2905: 上流接続の前に保存用資格を発行する。失敗しても WS 配信は続け、保存停止を WS で知らせる。
+      await this.backendApi.startIngressCredential(sessionId, renderToken, () => this.safeSend(backendSaveUnavailableJson()));
+      startedCredential = true;
+      if (generation !== this.generation) throw new Error('TikTok Live connection cancelled');
 
       // refine-sweep iter-8 tiktok-reader MINOR: connect パスで残っていた平文 TikTok username を
       // handleComment/Gift/SimpleEvent と同じく hashForLog で SHA-256(先頭16文字) 化する。
@@ -117,7 +129,7 @@ export class TikTokService {
 
       logger.info(`TikTok Live接続完了: ${hashForLog(username)}`);
 
-      // spec 3-3-5-3-4: status / message は data フィールド配下にネスト
+      // spec 4-2-5-3-4: status / message は data フィールド配下にネスト
       this.safeSend(JSON.stringify({
         type: 'status',
         data: {
@@ -131,8 +143,15 @@ export class TikTokService {
         connection.removeAllListeners();
         this.connection = null;
       }
+      // 別の connect / disconnect に差し替わった後なら、その資格は触らない（disconnect が破棄済み）。
+      if (startedCredential && generation === this.generation) this.backendApi.stopIngressCredential();
       throw error;
     }
+  }
+
+  /** Issue #2905: render token が替わった（配信ジョブの交代など）ときに保存用資格を更新する。 */
+  refreshIngressCredential(): Promise<boolean> {
+    return this.backendApi.refreshIngressCredential();
   }
 
   /**
@@ -214,7 +233,7 @@ export class TikTokService {
 
     connection.on(WebcastEvent.STREAM_END, () => {
       logger.info('TikTok Live配信終了');
-      // spec 3-3-5-3-4: status / message は data フィールド配下にネスト
+      // spec 4-2-5-3-4: status / message は data フィールド配下にネスト
       this.safeSend(JSON.stringify({
         type: 'status',
         data: {
@@ -245,6 +264,9 @@ export class TikTokService {
   }
 
   async disconnect(): Promise<void> {
+    // Issue #2905: 資格の発行を待っている connect も取り消す（世代を進め、接続が無くても資格を破棄する）。
+    this.generation++;
+    this.backendApi.stopIngressCredential();
     const connection = this.connection;
     if (connection) {
       // connect()完了後に古い接続が復活しないよう、awaitより先に無効化する。

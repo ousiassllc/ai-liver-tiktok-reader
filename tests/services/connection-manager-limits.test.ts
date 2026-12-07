@@ -11,7 +11,7 @@ import type { Mocked } from '../support/bun-test-types';
 /**
  * Issue #590 regression tests: TikTok 同時接続数制限。
  *
- * spec: docs/content/docs/tiktok-connector/_index.md セクション「制限事項 / 接続数制限」
+ * spec: docs/content/docs/features/platforms/tiktok/_index.md セクション「制限事項 / 接続数制限」
  *
  * - グローバル上限 (maxTotalClients) 超過で ConnectionLimitError('total')
  * - ユーザーあたり上限 (maxClientsPerUser) 超過で ConnectionLimitError('per_user')

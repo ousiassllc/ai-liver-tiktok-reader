@@ -15,6 +15,8 @@ import {
   releaseLeadershipIfHeld,
 } from './connection/connection-lock-lifecycle';
 import { routeTikTokMessage } from './connection/connection-message-router';
+import { applyRenderToken } from './connection/connection-render-token';
+import { clearReelectTimer, handleLockLoss } from './connection/connection-lock-loss';
 import {
   connectedStatusJson,
   connectedViaOtherInstanceJson,
@@ -48,7 +50,7 @@ export class ConnectionManager {
     );
   }
 
-  async addClient(username: string, ws: WebSocket, sessionId = ''): Promise<void> {
+  async addClient(username: string, ws: WebSocket, sessionId = '', renderToken: string | null = null): Promise<void> {
     await this.connections.get(username)?.cleanupPromise;
     // cleanup 待機中に閉じた WS を再登録し、無人の leader を残さない。
     if (ws.readyState !== WebSocket.OPEN) return;
@@ -73,6 +75,7 @@ export class ConnectionManager {
         clients: new Set(),
         isLeader: false,
         sessionId,
+        renderToken,
         connecting: false,
         pendingMessages: [],
       };
@@ -82,6 +85,7 @@ export class ConnectionManager {
       });
     }
     connection.clients.add(ws);
+    applyRenderToken(connection, renderToken);
     logger.info(`クライアント追加: ${hashForLog(username)} (clients: ${connection.clients.size})`);
 
     await this.tryBecomeLeader(username);
@@ -162,7 +166,7 @@ export class ConnectionManager {
         if (this.connections.get(username) === connection) this.handleTikTokMessage(username, message);
       });
 
-      await connection.tiktokService.connect(username, connection.sessionId);
+      await connection.tiktokService.connect(username, connection.sessionId, undefined, () => connection.renderToken);
       logger.info(`TikTok Live接続完了: ${hashForLog(username)}`);
     } catch (error) {
       logger.error(`TikTok Live接続エラー: ${hashForLog(username)}`, error);
@@ -194,25 +198,12 @@ export class ConnectionManager {
   private async handleLockLost(username: string): Promise<void> {
     const connection = this.connections.get(username);
     if (!connection) return;
-
-    logger.warn(`ロック喪失: ${hashForLog(username)}`);
-
-    // SDK切断の完了前でも旧leader由来eventを配信しない。
-    connection.isLeader = false;
-    connection.connecting = false;
-    this.flushPendingMessages(username);
-    await disconnectTikTokServiceIfActive(connection);
-    this.broadcaster.broadcastToClients(username, reconnectingJson());
-
-    if (connection.clients.size > 0) {
-      this.leaderWatcher.start(username);
-      const delay = 3000 + Math.random() * 2000;
-      setTimeout(() => {
-        this.tryBecomeLeader(username).catch((err) =>
-          logger.error(`ロック喪失後のリーダー再選出エラー: ${hashForLog(username)}`, err),
-        );
-      }, delay);
-    }
+    await handleLockLoss(username, connection, {
+      broadcaster: this.broadcaster,
+      leaderWatcher: this.leaderWatcher,
+      isCurrent: () => this.connections.get(username) === connection,
+      tryBecomeLeader: () => this.tryBecomeLeader(username),
+    });
   }
 
   private handleStreamEnd(username: string): Promise<void> {
@@ -245,6 +236,7 @@ export class ConnectionManager {
     // 待機中に別 client が追加された場合は接続を維持する。
     if (this.connections.get(username) !== connection || connection.clients.size > 0) return;
 
+    clearReelectTimer(connection);
     this.leaderWatcher.stop(username);
     if (connection.unsubscribe) connection.unsubscribe();
     await disconnectTikTokServiceIfActive(connection);
@@ -254,6 +246,7 @@ export class ConnectionManager {
 
   async closeAll(): Promise<void> {
     this.leaderWatcher.stopAll();
+    for (const connection of this.connections.values()) clearReelectTimer(connection);
     this.broadcaster.closeAllClients();
     await Promise.all(Array.from(this.connections.keys()).map((u) => this.cleanupConnection(u)));
   }
@@ -278,10 +271,7 @@ export class ConnectionManager {
     return this.connections.get(username)?.isLeader ?? false;
   }
 
-  /**
-   * /status は認証なしで公開されるため、配信者の username は含めず leader 数だけを返す
-   * （Issue #2782）。
-   */
+  /** /status は認証なしで公開されるため、配信者の username は含めず leader 数だけを返す（Issue #2782）。 */
   getStatus(): { connections: number; clients: number; leaders: number; limits: ConnectionLimits } {
     let leaders = 0;
     for (const c of this.connections.values()) if (c.isLeader) leaders++;

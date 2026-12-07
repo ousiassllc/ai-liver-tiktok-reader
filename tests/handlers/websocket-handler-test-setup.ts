@@ -50,7 +50,8 @@ export interface WebSocketHandlerTestContext {
 }
 
 export function createWebSocketHandlerTestContext(
-  scope: WebSocketAuthScope = UNRESTRICTED_SCOPE
+  scope: WebSocketAuthScope = UNRESTRICTED_SCOPE,
+  backendSaveEnabled = false
 ): WebSocketHandlerTestContext {
   const mockConnectionManager = {
     addClient: jest.fn().mockResolvedValue(undefined),
@@ -64,7 +65,7 @@ export function createWebSocketHandlerTestContext(
     getStatus: jest.fn().mockReturnValue({ connections: 0, clients: 0, leaders: 0 }),
   };
 
-  const handler = new WebSocketHandler(mockConnectionManager, scope);
+  const handler = new WebSocketHandler(mockConnectionManager, scope, backendSaveEnabled);
   const mockWs = {
     send: jest.fn(),
     close: jest.fn(),

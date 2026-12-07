@@ -18,6 +18,8 @@ export interface RenderTokenVerifier {
     renderToken: string,
     sessionId: string
   ): Promise<{ valid: boolean; platform?: string; liveUrl?: string }>;
+  /** Issue #2905: backend 連携（保存）が有効か。未実装・false なら保存しない構成として扱う。 */
+  isConfigured?(): boolean;
 }
 
 /**
@@ -32,12 +34,18 @@ export interface WebSocketAuthScope {
   sessionId: string | null;
   /** 接続を許可する TikTok 配信者の username（小文字）。 */
   username: string | null;
+  /**
+   * Issue #2905: 認証に使った render token。backend 保存用のセッション専用資格の発行・更新に使う。
+   * 共有 secret 経路では null で、backend へは保存できない。
+   */
+  renderToken: string | null;
 }
 
-/** 共有 secret 経路（サーバー間用途）の scope。session / 配信者を制限しない。 */
+/** 共有 secret 経路（サーバー間用途）の scope。session / 配信者を制限せず、backend へは保存しない。 */
 export const UNRESTRICTED_SCOPE: WebSocketAuthScope = Object.freeze({
   sessionId: null,
   username: null,
+  renderToken: null,
 });
 
 // Issue #825: YouTube 側と揃えた WebSocket subprotocol 命名。
@@ -133,5 +141,5 @@ export async function authorizeRenderToken(
   if (!username) {
     return null;
   }
-  return { sessionId, username };
+  return { sessionId, username, renderToken: token };
 }

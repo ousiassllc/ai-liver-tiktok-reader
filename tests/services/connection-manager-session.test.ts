@@ -33,6 +33,7 @@ mock.module('../../src/services/tiktok-service', () => ({
     setBroadcastCallback: jest.fn(),
     connect: jest.fn().mockResolvedValue(undefined),
     disconnect: jest.fn().mockResolvedValue(undefined),
+    refreshIngressCredential: jest.fn().mockResolvedValue(true),
   })),
 }));
 
@@ -92,6 +93,30 @@ describe('ConnectionManager - Issue #2782 session 契約', () => {
     await manager.removeClient('alice', first);
 
     await expect(manager.addClient('alice', buildMockWebSocket(), 'session-B')).resolves.toBeUndefined();
+  });
+
+  it('Issue #2905: leader の上流接続に同じ session の最新 render token を渡す（Pub/Sub には載せない）', async () => {
+    const { lockService, pubsubService } = buildMockServices();
+    lockService.acquireLock.mockResolvedValue(true);
+    const manager = new ConnectionManager(lockService, pubsubService);
+    await manager.addClient('alice', buildMockWebSocket(), 'session-A', 'token-1');
+
+    const service = (manager as any).connections.get('alice').tiktokService;
+    const [, sessionId, , renderToken] = service.connect.mock.calls[0];
+    expect(sessionId).toBe('session-A');
+    expect(renderToken()).toBe('token-1');
+
+    // 共有シークレットの client（token なし）が相乗りしても token は消えず、新しい token は採用する。
+    await manager.addClient('alice', buildMockWebSocket(), 'session-A', null);
+    expect(renderToken()).toBe('token-1');
+    expect(service.refreshIngressCredential).not.toHaveBeenCalled();
+    // job 交代で新しい token が届くと、leader の資格をその token で更新する（同じ token では更新しない）。
+    await manager.addClient('alice', buildMockWebSocket(), 'session-A', 'token-2');
+    expect(renderToken()).toBe('token-2');
+    expect(service.refreshIngressCredential).toHaveBeenCalledTimes(1);
+    await manager.addClient('alice', buildMockWebSocket(), 'session-A', 'token-2');
+    expect(service.refreshIngressCredential).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(pubsubService.publishEvent.mock.calls)).not.toContain('token-');
   });
 
   it('getStatus は配信者名ではなく leader 数だけを返す', async () => {

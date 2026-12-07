@@ -54,7 +54,7 @@ export async function disconnectTikTokServiceIfActive(
 }
 
 /**
- * TikTok Live 配信終了イベント検出時のハンドラ (spec 3-3-5-3-4: status='disconnected')。
+ * TikTok Live 配信終了イベント検出時のハンドラ (spec 4-2-5-3-4: status='disconnected')。
  * TikTok 切断 + リーダー権限解放 (保持していれば) のみ実施する。
  */
 export async function handleStreamEnd(

@@ -221,7 +221,7 @@ export function setupWebSocketRoutes(
 }
 
 // scope が無い接続は何にも connect させない（空文字の配信者・session は一致し得ない）。
-const DENY_ALL_SCOPE: WebSocketAuthScope = Object.freeze({ sessionId: '', username: '' });
+const DENY_ALL_SCOPE: WebSocketAuthScope = Object.freeze({ sessionId: '', username: '', renderToken: null });
 
 /**
  * `wss.on('connection', handleWebSocketConnection)` で登録する。
@@ -242,7 +242,9 @@ export function handleWebSocketConnection(
 
   logger.info('クライアント接続: /ws/events');
 
-  const handler = new WebSocketHandler(manager, scope ?? DENY_ALL_SCOPE);
+  // Issue #2905: backend 連携が有効なら、render token の無い接続の保存要求（session 指定）を拒否する。
+  const backendSaveEnabled = routerContext.renderTokenVerifier?.isConfigured?.() ?? false;
+  const handler = new WebSocketHandler(manager, scope ?? DENY_ALL_SCOPE, backendSaveEnabled);
 
   ws.on('message', (data: Buffer) => {
     handler.handleMessage(ws, data.toString()).catch((err) => {

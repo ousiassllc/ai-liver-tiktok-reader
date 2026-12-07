@@ -8,7 +8,7 @@ export interface CommentEvent {
   type: 'comment';
   data: {
     id: string;
-    /** プラットフォーム固有ユーザーID（spec 3-3-5-3-2） */
+    /** プラットフォーム固有ユーザーID（spec 4-2-5-3-2） */
     platformUserId: string;
     /** @deprecated 後方互換用。`platformUserId` を利用すること。 */
     tiktokUserId: string;
@@ -16,7 +16,7 @@ export interface CommentEvent {
     avatarUrl?: string;
     text: string;
     timestamp: string;
-    /** プラットフォーム種別（spec 3-3-5-3-2） */
+    /** プラットフォーム種別（spec 4-2-5-3-2） */
     platform: 'tiktok' | 'youtube';
   };
 }
@@ -25,7 +25,7 @@ export interface GiftEvent {
   type: 'gift';
   data: {
     id: string;
-    /** プラットフォーム固有ユーザーID（spec 3-3-5-3-3） */
+    /** プラットフォーム固有ユーザーID（spec 4-2-5-3-3） */
     platformUserId: string;
     /** @deprecated 後方互換用。`platformUserId` を利用すること。 */
     tiktokUserId: string;
@@ -39,7 +39,7 @@ export interface GiftEvent {
     /** ギフトメッセージ（SuperChat 等、TikTok は空文字） */
     message: string;
     timestamp: string;
-    /** プラットフォーム種別（spec 3-3-5-3-3） */
+    /** プラットフォーム種別（spec 4-2-5-3-3） */
     platform: 'tiktok' | 'youtube';
   };
 }
@@ -82,7 +82,7 @@ export interface ViewerCountEvent {
 
 export interface StatusMessage {
   type: 'status';
-  /** spec 3-3-5-3-4: data: { status, message } のネスト形式 */
+  /** spec 4-2-5-3-4: data: { status, message } のネスト形式 */
   data: {
     status: 'connected' | 'disconnected' | 'quota_warning' | 'quota_exceeded';
     message: string;

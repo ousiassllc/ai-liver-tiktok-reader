@@ -5,17 +5,124 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TikTok Reader - 動作確認用UI</title>
     <style>
+        /*
+         * Ousiass 共通デザインガイドのトークン。単体 HTML で管理画面のビルドに乗らず CSS を import できないため、
+         * admin-frontend/app/assets/css/tokens.css と motion.css / main.css の値をそのまま写している
+         * （値を変えるときは tokens.css 側を正として合わせる）。
+         * フォントも管理画面は @fontsource で配信している。ここでは外部配信を連結せず、
+         * 管理画面と同じ font-family（Sora / Noto Sans JP / JetBrains Mono）とフォールバックだけを指定する。
+         */
+        :root,
+        [data-theme="light"] {
+            color-scheme: light;
+            --ink: #050505;
+            --bone: #f5f5f4;
+            --mute: #6b6b6e;
+            --surface: #ffffff;
+            --border: #e7e7e5;
+            --accent: #050505;
+            --accent-soft: #e7e7e5;
+            --focus: #4a72d0;
+            --ring: color-mix(in srgb, var(--focus) 40%, transparent);
+            --success: #3d5c4a;
+            --warning: #7a6a3a;
+            --danger: #7a4545;
+            --info: #4a5a6a;
+            --accent-hover: #2a2a2a;
+            --danger-hover: #5f3535;
+            --warning-subtle: #f5f2e6;
+            --text-secondary: #5c5c5f;
+            --border-strong: #76767a;
+            --on-accent: #f5f5f4;
+        }
+
+        [data-theme="dark"] {
+            color-scheme: dark;
+            --ink: #ffffff;
+            --bone: #050505;
+            --mute: #8b8b8e;
+            --surface: #141414;
+            --border: #2a2a2a;
+            --accent: #f5f5f4;
+            --accent-soft: #2a2a2a;
+            --focus: #60a5fa;
+            --success: #8fafa0;
+            --warning: #c4b87a;
+            --danger: #c49a9a;
+            --info: #9aabbc;
+            --accent-hover: #e0e0de;
+            --danger-hover: #d7b4b4;
+            --warning-subtle: #221f14;
+            --text-secondary: #a8a8ab;
+            --border-strong: #8b8b8e;
+            --on-accent: #050505;
+        }
+
+        /* data-theme を付けないときは OS の設定に従う（上の [data-theme="dark"] と同じ値）。 */
+        @media (prefers-color-scheme: dark) {
+            :root:not([data-theme]) {
+                color-scheme: dark;
+                --ink: #ffffff;
+                --bone: #050505;
+                --mute: #8b8b8e;
+                --surface: #141414;
+                --border: #2a2a2a;
+                --accent: #f5f5f4;
+                --accent-soft: #2a2a2a;
+                --focus: #60a5fa;
+                --success: #8fafa0;
+                --warning: #c4b87a;
+                --danger: #c49a9a;
+                --info: #9aabbc;
+                --accent-hover: #e0e0de;
+                --danger-hover: #d7b4b4;
+                --warning-subtle: #221f14;
+                --text-secondary: #a8a8ab;
+                --border-strong: #8b8b8e;
+                --on-accent: #050505;
+            }
+        }
+
+        :root {
+            --r-md: 8px;
+            --r-lg: 12px;
+            --r-full: 9999px;
+            --motion-fast: 120ms;
+            --motion-base: 180ms;
+            --motion-slow: 280ms;
+            --motion-fade-in: 320ms;
+            --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+            --font-sans: Sora, "Noto Sans JP", sans-serif;
+            --font-mono: "JetBrains Mono", ui-monospace, monospace;
+        }
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
 
+        :focus-visible {
+            outline: 2px solid var(--focus);
+            outline-offset: 2px;
+        }
+
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: var(--font-sans);
+            font-size: 16px;
+            font-weight: 400;
+            line-height: 1.8;
+            color: var(--ink);
+            background: var(--bone);
             min-height: 100vh;
-            padding: 20px;
+            padding: 16px;
+        }
+
+        /* ガイド S5: ガターはモバイル 16px・デスクトップ 24px */
+        @media (min-width: 768px) {
+            body {
+                padding: 24px;
+            }
         }
 
         .container {
@@ -25,31 +132,40 @@
 
         .header {
             text-align: center;
-            color: white;
-            margin-bottom: 30px;
+            margin-bottom: 32px;
         }
 
-        .header h1 {
-            font-size: 2.5rem;
-            margin-bottom: 10px;
+        .page-title {
+            font-size: 40px;
+            font-weight: 600;
+            line-height: 1.3;
+            margin-bottom: 8px;
         }
 
         .header p {
-            font-size: 1.1rem;
-            opacity: 0.9;
+            font-size: 18px;
+            line-height: 1.7;
+            color: var(--text-secondary);
         }
 
         .card {
-            background: white;
-            border-radius: 15px;
-            padding: 25px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-            margin-bottom: 20px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--r-lg);
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .card-title {
+            font-size: 18px;
+            font-weight: 600;
+            line-height: 1.7;
+            margin-bottom: 16px;
         }
 
         .connection-panel {
             display: grid;
-            gap: 15px;
+            gap: 16px;
         }
 
         .form-group {
@@ -59,146 +175,181 @@
         }
 
         .form-group label {
-            font-weight: 600;
-            color: #333;
-            font-size: 0.95rem;
+            font-size: 14px;
+            line-height: 1.7;
+            color: var(--text-secondary);
         }
 
         .form-group input {
-            padding: 12px;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            font-size: 1rem;
-            transition: border-color 0.3s;
+            padding: 8px 12px;
+            border: 1px solid var(--border-strong);
+            border-radius: var(--r-md);
+            background: var(--surface);
+            color: var(--ink);
+            font-family: inherit;
+            font-size: 16px;
+            transition: border-color var(--motion-fast) var(--ease-out);
         }
 
-        .form-group input:focus {
-            outline: none;
-            border-color: #667eea;
+        .form-group input:focus-visible {
+            box-shadow: 0 0 0 2px var(--ring);
         }
 
         .button-group {
             display: flex;
-            gap: 10px;
-            margin-top: 15px;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        /* 入力検証・接続エラーは window.alert ではなくフォーム直下のインラインアラートに出す（danger の文字 / 枠 40% / 地 10%）。 */
+        .form-alert {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin-top: 16px;
+            padding: 8px 16px;
+            border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+            border-radius: var(--r-md);
+            background: color-mix(in srgb, var(--danger) 10%, transparent);
+            color: var(--danger);
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        .form-alert[hidden] {
+            display: none;
+        }
+
+        .form-alert svg {
+            flex-shrink: 0;
+            width: 16px;
+            height: 16px;
+            margin-top: 4px;
         }
 
         button {
-            padding: 12px 24px;
-            border: none;
-            border-radius: 8px;
-            font-size: 1rem;
+            position: relative;
+            overflow: hidden;
+            padding: 8px 24px;
+            border: 1px solid transparent;
+            border-radius: var(--r-md);
+            font-family: inherit;
+            font-size: 16px;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.3s;
+            transition: background-color var(--motion-base) var(--ease-out);
+        }
+
+        /* 押下リップル（ガイド M4）。admin-frontend の motion.css の .press-ripple と同じ。円は script が差し込む。 */
+        .press-ripple {
+            position: absolute;
+            border-radius: var(--r-full);
+            background: currentColor;
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, -50%) scale(0);
+            animation: press-ripple var(--motion-slow) var(--ease-out);
+        }
+
+        @keyframes press-ripple {
+            from {
+                opacity: 0.2;
+                transform: translate(-50%, -50%) scale(0);
+            }
+
+            to {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
         }
 
         .btn-connect {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
+            background: var(--accent);
+            color: var(--on-accent);
             flex: 1;
         }
 
         .btn-connect:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
-        }
-
-        .btn-connect:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
+            background: var(--accent-hover);
         }
 
         .btn-disconnect {
-            background: #e74c3c;
-            color: white;
+            background: var(--danger);
+            color: var(--on-accent);
             flex: 1;
         }
 
         .btn-disconnect:hover:not(:disabled) {
-            background: #c0392b;
-        }
-
-        .btn-disconnect:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
+            background: var(--danger-hover);
         }
 
         .btn-clear {
-            background: #95a5a6;
-            color: white;
+            background: transparent;
+            border-color: var(--border-strong);
+            color: var(--ink);
         }
 
         .btn-clear:hover {
-            background: #7f8c8d;
+            background: var(--accent-soft);
         }
 
+        /* 状態は文言併記のうえ、4 つの状態トークン（文字 / 枠 40% / 地 10%）だけで示す。 */
         .status-indicator {
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            padding: 8px 16px;
-            border-radius: 20px;
-            font-size: 0.9rem;
-            font-weight: 600;
-            margin-bottom: 15px;
+            padding: 4px 16px;
+            border: 1px solid;
+            border-radius: var(--r-full);
+            font-size: 14px;
+            line-height: 1.7;
+            margin-bottom: 16px;
         }
 
         .status-disconnected {
-            background: #fee;
-            color: #c0392b;
+            color: var(--danger);
+            border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+            background: color-mix(in srgb, var(--danger) 10%, transparent);
         }
 
+        /* warning の地だけ 10% だと Light の --bone 上で AA 未満になるため、tokens.css と同じ --warning-subtle を使う。 */
         .status-connecting {
-            background: #fef9e7;
-            color: #f39c12;
+            color: var(--warning);
+            border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+            background: var(--warning-subtle);
         }
 
         .status-connected {
-            background: #e8f8f5;
-            color: #27ae60;
+            color: var(--success);
+            border-color: color-mix(in srgb, var(--success) 40%, transparent);
+            background: color-mix(in srgb, var(--success) 10%, transparent);
         }
 
         .status-reconnecting {
-            background: #fff3e0;
-            color: #e65100;
-        }
-
-        .status-reconnecting .status-dot {
-            background: #e65100;
+            color: var(--info);
+            border-color: color-mix(in srgb, var(--info) 40%, transparent);
+            background: color-mix(in srgb, var(--info) 10%, transparent);
         }
 
         .status-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            animation: pulse 2s infinite;
-        }
-
-        .status-disconnected .status-dot {
-            background: #c0392b;
-        }
-
-        .status-connecting .status-dot {
-            background: #f39c12;
-        }
-
-        .status-connected .status-dot {
-            background: #27ae60;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
+            width: 8px;
+            height: 8px;
+            border-radius: var(--r-full);
+            background: currentColor;
         }
 
         .events-container {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 20px;
+            gap: 24px;
         }
 
-        @media (max-width: 768px) {
+        @media (max-width: 767.98px) {
             .events-container {
                 grid-template-columns: 1fr;
             }
@@ -207,28 +358,31 @@
         .events-panel {
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 8px;
         }
 
         .events-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
         }
 
-        .events-header h3 {
-            color: #333;
-            font-size: 1.3rem;
-        }
-
-        .event-count {
-            background: #667eea;
-            color: white;
-            padding: 4px 12px;
-            border-radius: 12px;
-            font-size: 0.85rem;
+        .events-title {
+            font-size: 18px;
             font-weight: 600;
+            line-height: 1.7;
+        }
+
+        .event-count,
+        .gift-badge {
+            background: var(--accent-soft);
+            color: var(--ink);
+            border: 1px solid var(--border);
+            border-radius: var(--r-full);
+            padding: 0 12px;
+            font-size: 12px;
+            line-height: 1.6;
         }
 
         .events-list {
@@ -236,78 +390,142 @@
             overflow-y: auto;
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 8px;
         }
 
-        .events-list::-webkit-scrollbar {
-            width: 8px;
+        /*
+         * スクロールバー: 矢印なし・8px・track 透明・thumb は --mute・角丸 full。
+         * forced-colors では OS の標準バーに任せる。Chromium 121 以降は標準の 2 プロパティが auto 以外だと
+         * ::-webkit-scrollbar を無視するため、@supports の中で auto に戻してから擬似要素を書く。
+         */
+        @media (forced-colors: none) {
+            * {
+                scrollbar-width: thin;
+                scrollbar-color: var(--mute) transparent;
+            }
+
+            @supports selector(::-webkit-scrollbar) {
+                * {
+                    scrollbar-width: auto;
+                    scrollbar-color: auto;
+                }
+
+                *::-webkit-scrollbar {
+                    width: 8px;
+                    height: 8px;
+                }
+
+                *::-webkit-scrollbar-track,
+                *::-webkit-scrollbar-corner {
+                    background: transparent;
+                }
+
+                *::-webkit-scrollbar-button {
+                    display: none;
+                    width: 0;
+                    height: 0;
+                }
+
+                *::-webkit-scrollbar-thumb {
+                    background: var(--mute);
+                    border-radius: var(--r-full);
+                }
+
+                *::-webkit-scrollbar-thumb:hover {
+                    background: color-mix(in srgb, var(--ink) 35%, var(--mute));
+                }
+
+                *::-webkit-scrollbar-thumb:active {
+                    background: color-mix(in srgb, var(--ink) 65%, var(--mute));
+                }
+            }
         }
 
-        .events-list::-webkit-scrollbar-track {
-            background: #f1f1f1;
-            border-radius: 10px;
-        }
-
-        .events-list::-webkit-scrollbar-thumb {
-            background: #667eea;
-            border-radius: 10px;
-        }
-
+        /*
+         * イベント行: 種別は ::before の種別ラベルと、その文字色（4 つの状態トークンと無彩色だけ）で示す。
+         * 色だけに頼らない。太い左線は使わず、枠は 1px の全周（ガイド S4）。
+         */
         .event-item {
-            background: #f8f9fa;
-            border-left: 4px solid #667eea;
+            --event-accent: var(--text-secondary);
+            background: var(--surface);
+            border: 1px solid var(--border);
             padding: 12px;
-            border-radius: 8px;
-            animation: slideIn 0.3s ease-out;
+            border-radius: var(--r-md);
+            animation: fadeIn var(--motion-fade-in) var(--ease-out);
         }
 
-        @keyframes slideIn {
-            from {
-                opacity: 0;
-                transform: translateX(-20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateX(0);
-            }
+        .event-item::before {
+            display: block;
+            font-size: 12px;
+            line-height: 1.6;
+            color: var(--event-accent);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
         }
 
         .event-item.comment {
-            border-left-color: #3498db;
+            --event-accent: var(--info);
+        }
+
+        .event-item.comment::before {
+            content: "コメント";
         }
 
         .event-item.gift {
-            border-left-color: #e74c3c;
-            background: #fff5f5;
+            --event-accent: var(--success);
+        }
+
+        .event-item.gift::before {
+            content: "ギフト";
         }
 
         .event-item.follow {
-            border-left-color: #9b59b6;
-            background: #f9f5ff;
+            --event-accent: var(--success);
+        }
+
+        .event-item.follow::before {
+            content: "フォロー";
         }
 
         .event-item.share {
-            border-left-color: #1abc9c;
-            background: #f0fdf8;
+            --event-accent: var(--info);
         }
 
-        .event-item.member {
-            border-left-color: #f39c12;
-            background: #fffaf0;
+        .event-item.share::before {
+            content: "シェア";
+        }
+
+        .event-item.member::before {
+            content: "参加";
         }
 
         .event-item.subscribe {
-            border-left-color: #e67e22;
-            background: #fff8f0;
+            --event-accent: var(--success);
+        }
+
+        .event-item.subscribe::before {
+            content: "サブスクライブ";
         }
 
         .event-item.status {
-            border-left-color: #f39c12;
+            --event-accent: var(--warning);
+        }
+
+        .event-item.status::before {
+            content: "ステータス";
         }
 
         .event-item.error {
-            border-left-color: #c0392b;
-            background: #fee;
+            --event-accent: var(--danger);
+            background: color-mix(in srgb, var(--danger) 10%, transparent);
+        }
+
+        .event-item.error::before {
+            content: "エラー";
+            color: var(--danger);
         }
 
         .event-header {
@@ -317,80 +535,80 @@
             margin-bottom: 8px;
         }
 
-        .event-user {
-            font-weight: 600;
-            color: #2c3e50;
-        }
-
         .event-time {
-            font-size: 0.8rem;
-            color: #7f8c8d;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--text-secondary);
         }
 
         .event-content {
-            color: #555;
-            line-height: 1.5;
+            color: var(--ink);
         }
 
         .gift-details {
             display: flex;
-            gap: 15px;
+            gap: 16px;
             margin-top: 8px;
-            font-size: 0.9rem;
-        }
-
-        .gift-badge {
-            background: #667eea;
-            color: white;
-            padding: 3px 10px;
-            border-radius: 12px;
-            font-size: 0.85rem;
+            font-size: 14px;
         }
 
         .empty-state {
             text-align: center;
-            padding: 40px 20px;
-            color: #7f8c8d;
+            padding: 32px 24px;
+            color: var(--text-secondary);
         }
 
         .empty-state svg {
-            width: 64px;
-            height: 64px;
-            margin-bottom: 15px;
-            opacity: 0.3;
+            width: 32px;
+            height: 32px;
+            margin-bottom: 16px;
+            color: var(--mute);
         }
 
         .stats-panel {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 15px;
-            margin-top: 20px;
+            gap: 16px;
+            margin-top: 24px;
         }
 
         .stat-card {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px;
-            border-radius: 12px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            padding: 16px;
+            border-radius: var(--r-lg);
             text-align: center;
         }
 
         .stat-value {
-            font-size: 2rem;
-            font-weight: 700;
-            margin-bottom: 5px;
+            font-family: var(--font-mono);
+            font-size: 32px;
+            line-height: 1.4;
+            margin-bottom: 4px;
         }
 
         .stat-label {
-            font-size: 0.9rem;
-            opacity: 0.9;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        /* 移動・フェードを無効にし、色の変化も即時にする。 */
+        @media (prefers-reduced-motion: reduce) {
+            .event-item {
+                animation: none;
+            }
+
+            button,
+            .form-group input {
+                transition-duration: 0ms;
+            }
         }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <h1>🎥 TikTok Reader</h1>
+            <h1 class="page-title">TikTok Reader</h1>
             <p>動作確認用テストクライアント</p>
         </div>
 
@@ -453,14 +671,23 @@
 
                 <div class="button-group">
                     <button class="btn-connect" id="connectBtn" onclick="connect()">
-                        🔌 接続
+                        接続
                     </button>
                     <button class="btn-disconnect" id="disconnectBtn" onclick="disconnect()" disabled>
-                        ⛔ 切断
+                        切断
                     </button>
                     <button class="btn-clear" onclick="clearEvents()">
-                        🗑️ クリア
+                        クリア
                     </button>
+                </div>
+
+                <div class="form-alert" id="formAlert" role="alert" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 7L12 13"></path>
+                        <path d="M12 17.01L12.01 16.9989"></path>
+                        <path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"></path>
+                    </svg>
+                    <span id="formAlertText"></span>
                 </div>
             </div>
 
@@ -484,13 +711,14 @@
             <div class="events-container">
                 <div class="events-panel">
                     <div class="events-header">
-                        <h3>💬 コメント</h3>
+                        <h2 class="events-title">コメント</h2>
                         <span class="event-count" id="commentCountBadge">0</span>
                     </div>
-                    <div class="events-list" id="commentsList">
+                    <div class="events-list" id="commentsList" tabindex="0" role="region" aria-label="コメント一覧">
                         <div class="empty-state">
-                            <svg fill="currentColor" viewBox="0 0 20 20">
-                                <path fill-rule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" clip-rule="evenodd"/>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 13.8214 2.48697 15.5291 3.33782 17L2.5 21.5L7 20.6622C8.47087 21.513 10.1786 22 12 22Z"/>
+                                <path d="M7 12h.01M12 12h.01M17 12h.01"/>
                             </svg>
                             <p>コメントがまだありません</p>
                         </div>
@@ -499,14 +727,14 @@
 
                 <div class="events-panel">
                     <div class="events-header">
-                        <h3>🎁 ギフト</h3>
+                        <h2 class="events-title">ギフト</h2>
                         <span class="event-count" id="giftCountBadge">0</span>
                     </div>
-                    <div class="events-list" id="giftsList">
+                    <div class="events-list" id="giftsList" tabindex="0" role="region" aria-label="ギフト一覧">
                         <div class="empty-state">
-                            <svg fill="currentColor" viewBox="0 0 20 20">
-                                <path d="M8.433 7.418c.155-.103.346-.196.567-.267v1.698a2.305 2.305 0 01-.567-.267C8.07 8.34 8 8.114 8 8c0-.114.07-.34.433-.582zM11 12.849v-1.698c.22.071.412.164.567.267.364.243.433.468.433.582 0 .114-.07.34-.433.582a2.305 2.305 0 01-.567.267z"/>
-                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-13a1 1 0 10-2 0v.092a4.535 4.535 0 00-1.676.662C6.602 6.234 6 7.009 6 8c0 .99.602 1.765 1.324 2.246.48.32 1.054.545 1.676.662v1.941c-.391-.127-.68-.317-.843-.504a1 1 0 10-1.51 1.31c.562.649 1.413 1.076 2.353 1.253V15a1 1 0 102 0v-.092a4.535 4.535 0 001.676-.662C13.398 13.766 14 12.991 14 12c0-.99-.602-1.765-1.324-2.246A4.535 4.535 0 0011 9.092V7.151c.391.127.68.317.843.504a1 1 0 101.511-1.31c-.563-.649-1.413-1.076-2.354-1.253V5z" clip-rule="evenodd"/>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"/>
+                                <path d="M15 8.5C14.315 7.81501 13.1087 7.33855 12 7.30872M9 15C9.64448 15.8593 10.8428 16.3494 12 16.391M12 7.30872C10.6809 7.27322 9.5 7.86998 9.5 9.50001C9.5 12.5 15 11 15 14C15 15.711 13.5362 16.4462 12 16.391M12 7.30872V5.5M12 16.391V18.5"/>
                             </svg>
                             <p>ギフトがまだありません</p>
                         </div>
@@ -516,11 +744,14 @@
         </div>
 
         <div class="card">
-            <h3 style="margin-bottom: 15px; color: #333;">📋 すべてのイベント</h3>
-            <div class="events-list" id="allEventsList">
+            <h2 class="card-title">すべてのイベント</h2>
+            <div class="events-list" id="allEventsList" tabindex="0" role="region" aria-label="すべてのイベント一覧">
                 <div class="empty-state">
-                    <svg fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd"/>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M15 4V2M15 4V6M15 4H10.5M3 10V19C3 20.1046 3.89543 21 5 21H19C20.1046 21 21 20.1046 21 19V10H3Z"/>
+                        <path d="M3 10V6C3 4.89543 3.89543 4 5 4H7"/>
+                        <path d="M7 2V6"/>
+                        <path d="M21 10V6C21 4.89543 20.1046 4 19 4H18.5"/>
                     </svg>
                     <p>イベントがまだありません<br>TikTok Liveに接続してください</p>
                 </div>
@@ -543,6 +774,16 @@
 
             indicator.className = `status-indicator status-${status}`;
             statusText.textContent = text;
+        }
+
+        function showFormAlert(text) {
+            document.getElementById('formAlertText').textContent = text;
+            document.getElementById('formAlert').hidden = false;
+        }
+
+        function clearFormAlert() {
+            document.getElementById('formAlert').hidden = true;
+            document.getElementById('formAlertText').textContent = '';
         }
 
         function updateStats() {
@@ -598,16 +839,16 @@
                     <span class="event-time">${formatTime(data.timestamp)}</span>
                 </div>
                 <div class="event-content">
-                    <strong>${data.giftType}</strong> をプレゼント！
+                    ${data.giftType} をプレゼント！
                 </div>
                 <div class="gift-details">
-                    <span class="gift-badge">💎 ${data.giftAmount}</span>
+                    <span class="gift-badge">ダイヤ ${data.giftAmount}</span>
                     <span class="gift-badge">×${data.giftCount}</span>
                 </div>
             `;
             giftsList.insertBefore(eventItem, giftsList.firstChild);
 
-            addToAllEvents('gift', data.username, `${data.giftType} (💎${data.giftAmount} ×${data.giftCount})`, data.timestamp);
+            addToAllEvents('gift', data.username, `${data.giftType} (ダイヤ ${data.giftAmount} ×${data.giftCount})`, data.timestamp);
         }
 
         function addFollowEvent(data) {
@@ -709,8 +950,10 @@
             const liveUrl = document.getElementById('liveUrl').value;
             const sessionId = document.getElementById('sessionId').value;
 
+            clearFormAlert();
+
             if (!liveUrl || !sessionId) {
-                alert('TikTok Live URLとSession IDを入力してください');
+                showFormAlert('TikTok Live URLとSession IDを入力してください');
                 return;
             }
 
@@ -805,7 +1048,7 @@
             } catch (error) {
                 console.error('接続エラー:', error);
                 updateStatus('disconnected', '接続失敗');
-                alert('接続に失敗しました: ' + error.message);
+                showFormAlert('接続に失敗しました: ' + error.message);
             }
         }
 
@@ -827,14 +1070,41 @@
                 const list = document.getElementById(listId);
                 list.innerHTML = `
                     <div class="empty-state">
-                        <svg fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd"/>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M15 4V2M15 4V6M15 4H10.5M3 10V19C3 20.1046 3.89543 21 5 21H19C20.1046 21 21 20.1046 21 19V10H3Z"/>
+                            <path d="M3 10V6C3 4.89543 3.89543 4 5 4H7"/>
+                            <path d="M7 2V6"/>
+                            <path d="M21 10V6C21 4.89543 20.1046 4 19 4H18.5"/>
                         </svg>
                         <p>イベントがクリアされました</p>
                     </div>
                 `;
             });
         }
+
+        // 押下リップル（ガイド M4）。管理画面の v-press-ripple (utils/ui/pressRipple.ts) と同じ仕様:
+        // クリック点から円が広がって消える（280ms ease-out）。disabled と prefers-reduced-motion: reduce では出さない（M3）。
+        document.addEventListener('pointerdown', (event) => {
+            const host = event.target instanceof Element ? event.target.closest('button') : null;
+            if (!host || host.disabled) return;
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+            const rect = host.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            // 中心 (x, y) から最も遠い角までの距離の 2 倍が、全面を覆う直径になる。
+            const size = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y)) * 2;
+
+            const ripple = document.createElement('span');
+            ripple.className = 'press-ripple';
+            ripple.setAttribute('aria-hidden', 'true');
+            ripple.style.left = `${x}px`;
+            ripple.style.top = `${y}px`;
+            ripple.style.width = `${size}px`;
+            ripple.style.height = `${size}px`;
+            ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+            host.appendChild(ripple);
+        });
 
         // ページロード時
         window.addEventListener('load', () => {

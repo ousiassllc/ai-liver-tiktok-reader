@@ -1,7 +1,7 @@
 /**
  * Issue #590: TikTok 同時接続数制限。
  *
- * spec: docs/content/docs/tiktok-connector/_index.md セクション「制限事項 / 接続数制限」
+ * spec: docs/content/docs/features/platforms/tiktok/_index.md セクション「制限事項 / 接続数制限」
  *
  * WebSocket クライアント数を「全体」および「1 TikTok ユーザーあたり」で制限する。
  * 制限値は環境変数から読み込む:

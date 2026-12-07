@@ -15,13 +15,18 @@ import axios from 'axios';
 import { CommentApiPayload, GiftApiPayload, ViewerCountApiPayload } from '../types/api';
 import { logger } from '../utils/logger';
 import { hashForLog } from '../utils/hash-for-log';
+import {
+  INGRESS_CREDENTIAL_HEADER,
+  INGRESS_TOKEN_HEADER,
+  IngressCredential,
+  IngressCredentialSource,
+} from './ingress/ingress-credential';
 
 // Issue #726: tiktok-reader は Cloud Run バックグラウンドワーカーで admin セッション
-// Cookie を持たないため、backend の adminProtected 配下の POST /gift と
-// POST /session/{id}/viewer-count を直接叩くと常に 401 になる。
-// 新設した service-to-service ingress endpoint (/internal/tiktok-reader/*) を
-// BACKEND_INGRESS_TOKEN 共有シークレットで認証して呼ぶ。
-const INGRESS_TOKEN_HEADER = 'X-Ingress-Token';
+// Cookie を持たないため、service-to-service ingress endpoint (/internal/tiktok-reader/*) を
+// BACKEND_INGRESS_TOKEN 共有シークレット（X-Ingress-Token）で認証して呼ぶ。
+// Issue #2905: 保存には加えて、配信の render token で backend が発行したセッション専用資格
+// （X-Ingress-Credential）が必須。資格が無い・失効した保存は送らず、明示的にエラーとして記録する。
 
 /**
  * Issue #825: cloud streaming の render page が /ws/events に接続する際、
@@ -45,6 +50,10 @@ export class BackendApiService {
   private baseUrl: string | null;
   private ingressToken: string;
   private readonly renderVerifyTimeoutMs: number;
+  /** 保存に使うセッション専用資格（Issue #2905）。接続（TikTokService）ごとに設定する。 */
+  private ingressCredential: IngressCredentialSource | null = null;
+  /** 資格が無いことをエラーとして記録済みか。状態が変わる（資格を得る）まで 2 回目以降は何も出さない。 */
+  private missingCredentialLogged = false;
 
   constructor() {
     // Issue #2782: 単独利用で private な既定 endpoint へ自動通信しないよう、既定値は持たない。
@@ -108,14 +117,66 @@ export class BackendApiService {
   }
 
   /**
-   * Issue #726: service-to-service 認証用の共通ヘッダを組み立てる。
-   * BACKEND_INGRESS_TOKEN が空文字の場合はヘッダを付与しない (backend 側で 401 になる)。
-   * この場合は startup 時に warn を出すのが理想だが、環境変数未設定でもプロセスを
-   * 落とさないため fail-open で送信を試み backend 側で 401 になった時点でログに残す。
+   * Issue #2905: session の保存用資格を発行し、以降の保存で使う（更新は資格が自分で予約する）。
+   * backend 連携が無効、または render token の無い接続（共有シークレットだけ）では資格を持たない。
    */
-  private buildHeaders(): Record<string, string> {
+  async startIngressCredential(
+    sessionId: string,
+    renderToken: (() => string | null) | undefined,
+    onUnavailable: () => void
+  ): Promise<void> {
+    this.stopIngressCredential();
+    if (!this.baseUrl || !renderToken || !sessionId) return;
+    const credential = new IngressCredential({
+      baseUrl: this.baseUrl, ingressToken: this.ingressToken, sessionId, renderToken, onUnavailable,
+    });
+    this.ingressCredential = credential;
+    await credential.refresh();
+  }
+
+  /** Issue #2905: 資格の更新を止めて破棄する（切断・接続失敗で呼ぶ）。 */
+  stopIngressCredential(): void {
+    if (this.ingressCredential instanceof IngressCredential) this.ingressCredential.stop();
+    this.ingressCredential = null;
+  }
+
+  /** Issue #2905: render token が替わったときに資格を更新する（4xx で止まっていても新しい token で復帰する）。 */
+  refreshIngressCredential(): Promise<boolean> {
+    if (this.ingressCredential instanceof IngressCredential) return this.ingressCredential.refreshWithLatestToken();
+    return Promise.resolve(false);
+  }
+
+  /** Issue #2905: 保存が資格の失効（401 INVALID_INGRESS_CREDENTIAL）で拒否されたら、更新を 1 回だけ予約する。 */
+  private noteSaveRejected(error: unknown): void {
+    if (!axios.isAxiosError(error) || error.response?.status !== 401) return;
+    const code = (error.response.data as { error?: { code?: string } } | undefined)?.error?.code;
+    if (code === 'INVALID_INGRESS_CREDENTIAL') this.ingressCredential?.reportRejected();
+  }
+
+  /** Issue #2905: 以降の保存で使う資格を設定する（null で解除）。 */
+  setIngressCredential(credential: IngressCredentialSource | null): void {
+    this.ingressCredential = credential;
+  }
+
+  /**
+   * Issue #726 / #2905: service-to-service 認証用の共通ヘッダを組み立てる。
+   * セッション専用資格が無い・失効している場合は null を返し、保存を送らない（backend でも 401 になる）。
+   * 黙って失敗させないよう、エラーログ（資格を失ったとき 1 回。回復するまで以降は出さない）と WS への通知（reportUnavailable）を残す。
+   */
+  private buildHeaders(kind: string, sessionId: string): Record<string, string> | null {
+    const credential = this.ingressCredential?.current() ?? null;
+    if (!credential) {
+      if (!this.missingCredentialLogged) {
+        logger.error('backend 保存用の資格が無いため送信しません', { kind, session_id: sessionId });
+        this.missingCredentialLogged = true;
+      }
+      this.ingressCredential?.reportUnavailable();
+      return null;
+    }
+    this.missingCredentialLogged = false;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      [INGRESS_CREDENTIAL_HEADER]: credential,
     };
     if (this.ingressToken) {
       headers[INGRESS_TOKEN_HEADER] = this.ingressToken;
@@ -127,11 +188,10 @@ export class BackendApiService {
     // Issue #726: /gift → /internal/tiktok-reader/gift に変更 (ingress endpoint)。
     if (!this.baseUrl) return;
     const url = `${this.baseUrl}/internal/tiktok-reader/gift`;
+    const headers = this.buildHeaders('gift', data.session_id);
+    if (!headers) return;
     try {
-      await axios.post(url, data, {
-        timeout: 5000,
-        headers: this.buildHeaders()
-      });
+      await axios.post(url, data, { timeout: 5000, headers });
 
       logger.info('ギフト情報をBackend APIに送信しました', {
         session_id: data.session_id,
@@ -141,6 +201,7 @@ export class BackendApiService {
         amount: data.gift_amount
       });
     } catch (error) {
+      this.noteSaveRejected(error);
       // エラーでも処理は継続（admin render 通知は別で行われる）
       if (axios.isAxiosError(error)) {
         logger.error('Backend APIへのギフト送信に失敗:', {
@@ -158,7 +219,7 @@ export class BackendApiService {
    * TikTok Live の WebcastEvent.ROOM_USER から取得した viewerCount を
    * POST /session/{sessionId}/viewer-count で backend に push する（Issue #615）。
    *
-   * spec (docs/content/docs/specifications/live-monitoring/api.md §3):
+   * spec (docs/content/docs/features/streaming/live-monitoring/api.md §3-1-4-3-3):
    *   「TikTok 配信時は tiktok-reader の最新 viewerCount をバックエンドが受け取って保存」
    * backend 側は 204 No Content を返す。失敗しても WebSocket 経由の通知は継続するため
    * ここでは throw せずログに残すのみ（sendGift と同じ fail-open ポリシー）。
@@ -169,16 +230,16 @@ export class BackendApiService {
     if (!this.baseUrl) return;
     const url = `${this.baseUrl}/internal/tiktok-reader/session/${sessionId}/viewer-count`;
     const payload: ViewerCountApiPayload = { count };
+    const headers = this.buildHeaders('viewer-count', sessionId);
+    if (!headers) return;
     try {
-      await axios.post(url, payload, {
-        timeout: 5000,
-        headers: this.buildHeaders()
-      });
+      await axios.post(url, payload, { timeout: 5000, headers });
       logger.info('視聴者数をBackend APIに送信しました', {
         session_id: sessionId,
         count
       });
     } catch (error) {
+      this.noteSaveRejected(error);
       if (axios.isAxiosError(error)) {
         logger.error('Backend APIへの視聴者数送信に失敗:', {
           url,
@@ -207,11 +268,10 @@ export class BackendApiService {
     // verifyRenderToken と同じく encodeURIComponent で URL に埋め込む。
     if (!this.baseUrl) return;
     const url = `${this.baseUrl}/internal/tiktok-reader/session/${encodeURIComponent(sessionId)}/comment`;
+    const headers = this.buildHeaders('comment', sessionId);
+    if (!headers) return;
     try {
-      await axios.post(url, payload, {
-        timeout: 5000,
-        headers: this.buildHeaders()
-      });
+      await axios.post(url, payload, { timeout: 5000, headers });
       // PII を平文ログに残さないため username は出力せず、長さのみ記録する
       // （tiktok-event-handlers の「コメント配信」ログと同じ方針）。
       logger.info('コメントをBackend APIに送信しました', {
@@ -220,6 +280,7 @@ export class BackendApiService {
         text_len: payload.text.length
       });
     } catch (error) {
+      this.noteSaveRejected(error);
       if (axios.isAxiosError(error)) {
         logger.error('Backend APIへのコメント送信に失敗:', {
           url,

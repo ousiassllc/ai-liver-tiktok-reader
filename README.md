@@ -117,7 +117,7 @@ TIKTOK_EULER_API_KEY=
 - `PUBSUB_SUBSCRIPTION_EXPIRATION_TTL_SECONDS`: Pub/Subサブスクリプションの有効期限（秒、デフォルト: 86400）
 - `INSTANCE_ID`: マルチインスタンス構成でのインスタンス識別子（オプション。未設定の場合は自動生成）
 - `BACKEND_API_URL`: Backend REST の呼び出し先URL（`/api/v1` まで含める。例: `http://localhost:8471/api/v1`）。**既定値はなく、未設定なら backend 連携は無効**（render token 認証は常に拒否、gift / comment / viewer-count の転送は行いません）。shared secret 認証だけで単独利用する場合は未設定のままにします
-- `BACKEND_INGRESS_TOKEN`: Backend イングレストークン（Issue #726）。`/api/v1/internal/tiktok-reader/*` を呼び出す際の `X-Ingress-Token` 値。未設定の場合はBackend側で401拒否される
+- `BACKEND_INGRESS_TOKEN`: Backend イングレストークン（Issue #726）。`/api/v1/internal/tiktok-reader/*` を呼び出す際の `X-Ingress-Token` 値。未設定の場合はBackend側で401拒否される。保存にはこれに加えて、render token から発行するセッション専用資格が必要です（Issue #2905。[backend 連携の契約](#backend-連携の契約)）
 - `BACKEND_RENDER_VERIFY_TIMEOUT_MS`: WebSocket接続時にBackendのRenderTokenVerifierを呼び出す際のタイムアウト（ミリ秒、オプション）
 - `TIKTOK_READER_RATE_LIMIT_ENABLED`: 接続元IPごとのレート制限を有効にするか（Issue #589、デフォルト: `true`）
 - `TIKTOK_READER_RATE_LIMIT_MAX`: レート制限のウィンドウあたり最大接続数（デフォルト: 60）
@@ -431,6 +431,8 @@ ws.onmessage = (event) => {
 - `STREAMER_NOT_ALLOWED`: 認証した session の配信者と `connect` の `liveUrl` が一致しない（close code 1008）
 - `SESSION_CONFLICT`: 同じ配信者に別の session が接続中（close code 1008）
 - `CONNECTION_LIMIT_EXCEEDED`: 同時接続数の上限（close code 1013）
+- `INGRESS_AUTH_REQUIRED`: backend 連携が有効な reader に、render token なし（shared secret だけ）で session を指定して `connect` した（backend へ保存できないため拒否。close code 1008。Issue #2905）
+- `BACKEND_SAVE_UNAVAILABLE`: backend 保存用の資格を発行・更新できず、保存を止めている（接続は維持。Issue #2905）
 - `INTERNAL_ERROR`: サーバー内部エラー
 
 ## テストクライアント
@@ -575,14 +577,20 @@ render token で認証した WebSocket 接続は、upgrade 時に確定した **
 
 ### backend 連携の契約
 
-`BACKEND_API_URL`（`/api/v1` まで含む）を設定したときだけ、reader は次の 4 経路を呼びます。
+`BACKEND_API_URL`（`/api/v1` まで含む）を設定したときだけ、reader は次の 5 経路を呼びます。
 
 | 用途 | API | 認証 |
 | --- | --- | --- |
 | render token 検証 | `GET /render/sessions/:id/bootstrap` | `Authorization: Bearer <render token>`。200 かつ `platform=tiktok`。`live_url` で許可配信者を決定 |
-| ギフト保存 | `POST /internal/tiktok-reader/gift` | `X-Ingress-Token: $BACKEND_INGRESS_TOKEN` |
+| 保存用資格の発行・更新 | `POST /internal/tiktok-reader/session/:id/credentials` | `X-Ingress-Token: $BACKEND_INGRESS_TOKEN` と `Authorization: Bearer <render token>`。200 `{credential, expires_in_seconds, refresh_after_seconds}` |
+| ギフト保存 | `POST /internal/tiktok-reader/gift` | `X-Ingress-Token` と `X-Ingress-Credential: <資格>` |
 | コメント保存 | `POST /internal/tiktok-reader/session/:id/comment` | 同上 |
 | 視聴者数保存 | `POST /internal/tiktok-reader/session/:id/viewer-count` | 同上 |
+
+**セッション専用資格（Issue #2905）**: 共有シークレットは全 session 共通なので、それだけでは保存できません。reader は TikTok への接続（leader）を始める前に、WebSocket 接続で受け取った render token で資格を発行し、`refresh_after_seconds`（450 秒）後に同じ API で更新します。資格は session / 組織 / 配信ジョブに束縛され 15 分で失効し、backend は保存のたびに配信が続いているかを確認します。配信の終了・別ジョブへの交代後は更新も保存も拒否されます。資格・render token は Pub/Sub・WebSocket・ログに出しません。
+
+- shared secret だけの接続（render token なし）は backend へ保存できません。`BACKEND_API_URL` を設定した reader で session を指定して `connect` すると `INGRESS_AUTH_REQUIRED` で拒否します（close 1008）。session を指定しない単独利用はこれまでどおり使えます。
+- 資格を発行・更新できず保存を止めたときは、WebSocket に `BACKEND_SAVE_UNAVAILABLE` のエラーを送り、ログに残します（WebSocket 配信は止めません）。一時的な失敗は 30 秒後に再試行し、401 / 404 など配信の認可が通らない失敗は再試行しません。その後の自動復帰は次のどちらかのときだけです: (1) 同じ session の新しい render token（配信の再開・ジョブ交代）を持つ client が、**上流の TikTok 接続を持つ leader インスタンス**に接続したとき（その token で再発行する）。(2) leader インスタンスの旧 client がすべて切断して leader が交代し、新しい leader が自分の接続の render token で資格を新規発行したとき。新しい token の client が leader 以外のインスタンスに接続しただけでは、leader の資格は更新されません。保存が 401 `INVALID_INGRESS_CREDENTIAL` で拒否されたときは、資格の更新を 1 回だけ行います（30 秒に 1 回まで）。資格が無いことのエラーログは失ったときに 1 回だけ出し、資格を取り戻すまで以降の送信では何も出しません。
 
 転送の失敗は reader のログに残るだけで、WebSocket 配信は止まりません。reader が使う bootstrap 応答のフィールドは `platform` と `live_url` だけです。実装例は `examples/mock-backend.mjs` です。
 

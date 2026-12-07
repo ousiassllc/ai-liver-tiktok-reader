@@ -3,7 +3,7 @@ import { IncomingMessage } from 'http';
 /**
  * IP ベースの接続レート制限（sliding window）。
  *
- * Issue #589: docs/content/docs/specifications/tiktok-connector/_index.md:274 で
+ * Issue #589: docs/content/docs/features/platforms/tiktok/_index.md:274 で
  * 仕様化されている「クライアントからの接続リクエストのレート制限」の実装。
  *
  * 設計方針:

@@ -30,7 +30,7 @@ export function routeTikTokMessage(
   try {
     const parsed = JSON.parse(message);
 
-    // spec 3-3-5-3-4: status は data.status にネストされる。後方互換のため旧 parsed.status も許容。
+    // spec 4-2-5-3-4: status は data.status にネストされる。後方互換のため旧 parsed.status も許容。
     const statusValue = parsed.data?.status ?? parsed.status;
     if (parsed.type === 'status' && statusValue === 'disconnected') {
       deps.onStreamDisconnected().catch((err) =>

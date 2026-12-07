@@ -14,7 +14,8 @@ describe('WebSocketHandler - edge cases', () => {
     expect(mockConnectionManager.addClient).toHaveBeenCalledWith(
       'testuser',
       mockWs,
-      undefined
+      undefined,
+      null
     );
   });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, jest } from 'bun:test';
 /**
- * spec 3-3-5-3-2 / 3-3-5-3-3 / 3-3-5-3-4 / api.md L2851 への準拠回帰テスト。
+ * spec 4-2-5-3-2 / 4-2-5-3-3 / 4-2-5-3-4 / api.md L2851 への準拠回帰テスト。
  *
  * - コメント / ギフトイベントには platformUserId と platform が含まれる
  * - ギフトイベントには currency / message フィールドが含まれる
@@ -11,7 +11,7 @@ import { describe, it, expect, jest } from 'bun:test';
 import { createTikTokServiceTestContext } from './tiktok-service-test-setup';
 
 describe('TikTokService - spec compliance', () => {
-  describe('comment event (spec 3-3-5-3-2)', () => {
+  describe('comment event (spec 4-2-5-3-2)', () => {
     it('includes platformUserId and platform fields', () => {
       const { service, mockWs } = createTikTokServiceTestContext();
 
@@ -31,7 +31,7 @@ describe('TikTokService - spec compliance', () => {
     });
   });
 
-  describe('gift event (spec 3-3-5-3-3)', () => {
+  describe('gift event (spec 4-2-5-3-3)', () => {
     it('includes platformUserId, platform, currency, message fields', () => {
       const { service, mockWs } = createTikTokServiceTestContext();
 
@@ -57,7 +57,7 @@ describe('TikTokService - spec compliance', () => {
     });
   });
 
-  describe('status message (spec 3-3-5-3-4)', () => {
+  describe('status message (spec 4-2-5-3-4)', () => {
     it('nests status and message under data field on STREAM_END', async () => {
       const {
         TikTokLiveConnection

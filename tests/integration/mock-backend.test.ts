@@ -7,7 +7,7 @@ import { BackendApiService } from '../../src/services/backend-api-service';
 
 /**
  * Issue #2782: 単独起動例の mock backend が、reader の BackendApiService が持つ
- * 4 つの backend 契約を満たすことを、実際の HTTP で確認する。
+ * backend 契約（Issue #2905 の資格発行を含む）を満たすことを、実際の HTTP で確認する。
  */
 describe('examples/mock-backend (Issue #2782)', () => {
   let server: Server;
@@ -46,7 +46,14 @@ describe('examples/mock-backend (Issue #2782)', () => {
     expect((await service.verifyRenderToken('wrong', 'session-A')).valid).toBe(false);
   });
 
-  it('gift / comment / viewer-count を ingress token 付きで受信できる', async () => {
+  it('資格なし（共有シークレットだけ）の保存は受信しない（Issue #2905）', async () => {
+    const before = received.length;
+    await service.sendViewerCount('session-A', 1);
+    expect(received.length).toBe(before);
+  });
+
+  it('gift / comment / viewer-count を render token で発行した資格付きで受信できる', async () => {
+    await service.startIngressCredential('session-A', () => 'token-A', () => undefined);
     await service.sendGift({ session_id: 'session-A' } as never);
     await service.sendComment('session-A', {
       platform: 'tiktok',
@@ -58,6 +65,7 @@ describe('examples/mock-backend (Issue #2782)', () => {
     });
     await service.sendViewerCount('session-A', 12);
 
+    service.stopIngressCredential();
     expect(received.map((r) => r.kind)).toEqual(['gift', 'comment', 'viewer-count']);
     expect(received[1].path).toBe('/api/v1/internal/tiktok-reader/session/session-A/comment');
   });

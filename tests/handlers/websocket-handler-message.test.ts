@@ -15,7 +15,8 @@ describe('WebSocketHandler - handleMessage', () => {
     expect(mockConnectionManager.addClient).toHaveBeenCalledWith(
       'testuser',
       mockWs,
-      'session-123'
+      'session-123',
+      null
     );
   });
 
@@ -32,7 +33,8 @@ describe('WebSocketHandler - handleMessage', () => {
     expect(mockConnectionManager.addClient).toHaveBeenCalledWith(
       'johndoe',
       mockWs,
-      'session-123'
+      'session-123',
+      null
     );
   });
 
@@ -178,7 +180,8 @@ describe('WebSocketHandler - handleMessage', () => {
     expect(mockConnectionManager.addClient).toHaveBeenCalledWith(
       'username123',
       mockWs,
-      'session-123'
+      'session-123',
+      null
     );
   });
 
@@ -195,7 +198,8 @@ describe('WebSocketHandler - handleMessage', () => {
     expect(mockConnectionManager.addClient).toHaveBeenCalledWith(
       'plainusername',
       mockWs,
-      'session-123'
+      'session-123',
+      null
     );
   });
 });

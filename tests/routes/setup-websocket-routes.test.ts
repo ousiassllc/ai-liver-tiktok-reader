@@ -42,7 +42,8 @@ describe('Routes - setupWebSocketRoutes', () => {
       // Issue #2782: 共有 secret 経路は session / 配信者を制限しない scope を接続へ引き継ぐ。
       expect(mockWss.emit).toHaveBeenCalledWith('connection', mockWs, mockRequest, {
         sessionId: null,
-        username: null
+        username: null,
+        renderToken: null
       });
     });
   });

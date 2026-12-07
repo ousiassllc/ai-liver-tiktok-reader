@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll, mock, jest, spyOn } from 'bun:test';
 import axios from 'axios';
 import { BackendApiService } from '../../../src/services/backend-api-service';
+import { withTestCredential } from './credential-stub';
 import * as realLoggerNs from '../../../src/utils/logger';
 
 const realLogger = { ...realLoggerNs };
@@ -47,7 +48,7 @@ describe('BackendApiService.sendViewerCount (Issue #615 & #726)', () => {
     delete process.env.BACKEND_INGRESS_TOKEN;
     // Issue #2782: backend 連携は BACKEND_API_URL を明示したときだけ有効（既定 URL は持たない）。
     process.env.BACKEND_API_URL = 'http://localhost:8471/api/v1';
-    service = new BackendApiService();
+    service = withTestCredential(new BackendApiService());
     jest.clearAllMocks();
   });
 
@@ -81,7 +82,7 @@ describe('BackendApiService.sendViewerCount (Issue #615 & #726)', () => {
 
   it('should use custom BACKEND_API_URL from env var', async () => {
     process.env.BACKEND_API_URL = 'http://custom-api.example/api/v1';
-    const customService = new BackendApiService();
+    const customService = withTestCredential(new BackendApiService());
     mockedAxios.post.mockResolvedValueOnce({ data: {} });
 
     await customService.sendViewerCount('sess-1', 5);
@@ -124,7 +125,7 @@ describe('BackendApiService.sendViewerCount (Issue #615 & #726)', () => {
   // Issue #726: X-Ingress-Token ヘッダ付与の担保
   it('should attach X-Ingress-Token header when BACKEND_INGRESS_TOKEN is set (Issue #726)', async () => {
     process.env.BACKEND_INGRESS_TOKEN = 's2s-secret-viewer';
-    const tokenService = new BackendApiService();
+    const tokenService = withTestCredential(new BackendApiService());
     mockedAxios.post.mockResolvedValueOnce({ data: {} });
 
     await tokenService.sendViewerCount('sess-2', 7);

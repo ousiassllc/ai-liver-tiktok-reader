@@ -149,7 +149,7 @@ export function handleGiftEvent(
       giftAmount,
       giftCount,
       // TikTok は diamond ベースのため通貨コードは空文字、message も SuperChat 用なので空文字。
-      // spec 3-3-5-3-3 で必須フィールドとして定義されているため明示的に空文字を入れる。
+      // spec 4-2-5-3-3 で必須フィールドとして定義されているため明示的に空文字を入れる。
       currency: '',
       message: '',
       timestamp,

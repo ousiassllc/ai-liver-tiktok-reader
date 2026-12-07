@@ -67,7 +67,8 @@ describe('Routes - setupWebSocketRoutes render token auth (Issue #825)', () => {
     callback(mockWs);
     expect(mockWss.emit).toHaveBeenCalledWith('connection', mockWs, mockRequest, {
       sessionId: 'sess-1',
-      username: 'streamer-a'
+      username: 'streamer-a',
+      renderToken: 'render-token-abc'
     });
   });
 

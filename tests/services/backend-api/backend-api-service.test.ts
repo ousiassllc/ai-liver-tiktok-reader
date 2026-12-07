@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll, mock, jest, spyOn } from 'bun:test';
 import axios from 'axios';
 import { BackendApiService } from '../../../src/services/backend-api-service';
+import { withTestCredential } from './credential-stub';
 import { GiftApiPayload } from '../../../src/types/api';
 import * as realLoggerNs from '../../../src/utils/logger';
 
@@ -52,7 +53,7 @@ describe('BackendApiService', () => {
     // Issue #2782: backend 連携は BACKEND_API_URL を明示したときだけ有効（既定 URL は持たない）。
     process.env.BACKEND_API_URL = 'http://localhost:8471/api/v1';
     // 各テスト前にサービスを初期化
-    service = new BackendApiService();
+    service = withTestCredential(new BackendApiService());
     jest.clearAllMocks();
   });
 
@@ -95,7 +96,7 @@ describe('BackendApiService', () => {
     // 付与して backend の RequireIngressToken を通す。
     it('should attach X-Ingress-Token header when BACKEND_INGRESS_TOKEN is set (Issue #726)', async () => {
       process.env.BACKEND_INGRESS_TOKEN = 'super-shared-secret';
-      const tokenService = new BackendApiService();
+      const tokenService = withTestCredential(new BackendApiService());
       mockedAxios.post.mockResolvedValueOnce({ data: {} });
 
       await tokenService.sendGift(mockGiftData);
@@ -127,7 +128,7 @@ describe('BackendApiService', () => {
 
     it('Issue #2782: BACKEND_API_URL 未設定なら backend へ一切通信しない（既定の localhost へも送らない）', async () => {
       delete process.env.BACKEND_API_URL;
-      const unconfigured = new BackendApiService();
+      const unconfigured = withTestCredential(new BackendApiService());
 
       await unconfigured.sendGift(mockGiftData);
       await unconfigured.sendViewerCount('sess-1', 10);
@@ -146,7 +147,7 @@ describe('BackendApiService', () => {
 
     it('should use custom BACKEND_API_URL from env var', async () => {
       process.env.BACKEND_API_URL = 'http://custom-api.com/api/v1';
-      const customService = new BackendApiService();
+      const customService = withTestCredential(new BackendApiService());
       mockedAxios.post.mockResolvedValueOnce({ data: {} });
 
       await customService.sendGift(mockGiftData);

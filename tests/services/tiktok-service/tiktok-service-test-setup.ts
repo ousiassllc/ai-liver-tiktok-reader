@@ -71,6 +71,10 @@ export interface TikTokServiceTestContext {
     // Issue #2154: TikTokService.handleComment が backend にコメントを push する
     // ため、モック側にも sendComment を用意して呼び出し検証できるようにする。
     sendComment: jest.Mock;
+    // Issue #2905: connect / disconnect が保存用資格を開始・破棄する。
+    startIngressCredential: jest.Mock;
+    stopIngressCredential: jest.Mock;
+    refreshIngressCredential: jest.Mock;
   };
 }
 
@@ -84,7 +88,10 @@ export function createTikTokServiceTestContext(): TikTokServiceTestContext {
   const mockBackendApi = {
     sendGift: jest.fn().mockResolvedValue(undefined),
     sendViewerCount: jest.fn().mockResolvedValue(undefined),
-    sendComment: jest.fn().mockResolvedValue(undefined)
+    sendComment: jest.fn().mockResolvedValue(undefined),
+    startIngressCredential: jest.fn().mockResolvedValue(undefined),
+    stopIngressCredential: jest.fn(),
+    refreshIngressCredential: jest.fn().mockResolvedValue(false)
   };
 
   const service = new TikTokService(mockBackendApi);

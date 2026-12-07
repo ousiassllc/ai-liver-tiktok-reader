@@ -7,7 +7,7 @@ import { describe, it, expect } from 'bun:test';
 import { createWebSocketHandlerTestContext } from './websocket-handler-test-setup';
 import { SessionConflictError } from '../../src/services/connection-limits';
 
-const SCOPE_A = { sessionId: 'session-A', username: 'streamer-a' };
+const SCOPE_A = { sessionId: 'session-A', username: 'streamer-a', renderToken: 'token-A' };
 
 const connect = (liveUrl: string, sessionId?: string) =>
   JSON.stringify({ type: 'connect', liveUrl, sessionId });
@@ -18,7 +18,7 @@ describe('WebSocketHandler - Issue #2782 認証 scope との突き合わせ', ()
 
     await handler.handleMessage(mockWs, connect('https://www.tiktok.com/@Streamer-A/live', 'session-A'));
 
-    expect(mockConnectionManager.addClient).toHaveBeenCalledWith('streamer-a', mockWs, 'session-A');
+    expect(mockConnectionManager.addClient).toHaveBeenCalledWith('streamer-a', mockWs, 'session-A', 'token-A');
     expect(mockWs.close).not.toHaveBeenCalled();
   });
 
@@ -70,7 +70,7 @@ describe('WebSocketHandler - Issue #2782 認証 scope との突き合わせ', ()
 
     await handler.handleMessage(mockWs, connect('https://www.tiktok.com/@anyone/live', 'any-session'));
 
-    expect(mockConnectionManager.addClient).toHaveBeenCalledWith('anyone', mockWs, 'any-session');
+    expect(mockConnectionManager.addClient).toHaveBeenCalledWith('anyone', mockWs, 'any-session', null);
   });
 
   it('addClient が SessionConflictError を投げたら SESSION_CONFLICT を返して close(1008) する', async () => {

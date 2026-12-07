@@ -29,14 +29,18 @@ export class WebSocketHandler {
   private currentUsername: string | null = null;
 
   private readonly scope: WebSocketAuthScope;
+  private readonly backendSaveEnabled: boolean;
 
   /**
    * @param scope upgrade 時の認証で確定した、この接続が扱える session / 配信者
    *   （Issue #2782）。`connect` 本文はこの範囲に収まる場合だけ受理する。
+   * @param backendSaveEnabled backend 連携（保存）が有効か（Issue #2905）。有効なとき、render token の無い
+   *   接続（共有シークレットだけ）からの session 指定 connect は INGRESS_AUTH_REQUIRED で拒否する。
    */
-  constructor(connectionManager: ConnectionManager, scope: WebSocketAuthScope) {
+  constructor(connectionManager: ConnectionManager, scope: WebSocketAuthScope, backendSaveEnabled = false) {
     this.connectionManager = connectionManager;
     this.scope = scope;
+    this.backendSaveEnabled = backendSaveEnabled;
   }
 
   private sendError(ws: WebSocket, code: string, message: string, extra: Record<string, unknown> = {}): void {
@@ -104,6 +108,15 @@ export class WebSocketHandler {
           return;
         }
 
+        // Issue #2905: backend への保存にはセッション専用資格が要り、その発行には配信の render token が要る。
+        // 共有シークレットだけの接続が session を指定して保存を求めた場合は、上流接続・保存の前に明示的に拒否する
+        // （黙って保存に失敗させない）。session を指定しない単独利用はこれまでどおり受け付ける。
+        if (this.backendSaveEnabled && data.sessionId && this.scope.renderToken === null) {
+          logger.warn('render token の無い接続が backend 保存を伴う connect を要求したため拒否');
+          this.rejectAndClose(ws, 'INGRESS_AUTH_REQUIRED', 'backend への保存には配信の認証（render token）が必要です', 'ingress auth required');
+          return;
+        }
+
         // PII を平文ログに残さないため liveUrl / username は出力せずハッシュのみ記録する。
         logger.info('接続リクエスト受信:', {
           usernameHash: hashForLog(username),
@@ -121,7 +134,7 @@ export class WebSocketHandler {
         const alreadyConnected = this.currentUsername === username;
         this.currentUsername = username;
         try {
-          await this.connectionManager.addClient(username, ws, data.sessionId);
+          await this.connectionManager.addClient(username, ws, data.sessionId, this.scope.renderToken);
         } catch (err) {
           if (err instanceof SessionConflictError) {
             // 同じ WS からの差し替えでは先行登録が残っているため、close 前に解放する。

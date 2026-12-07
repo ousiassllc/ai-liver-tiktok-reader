@@ -4,6 +4,7 @@ import * as realLoggerNs from '../../../src/utils/logger';
 import type { DistributedLockService } from '../../../src/services/distributed-lock-service';
 import type { PubSubService } from '../../../src/services/pubsub-service';
 import { ConnectionManager } from '../../../src/services/connection-manager';
+import type { ConnectionInfo } from '../../../src/services/connection/connection-types';
 
 const realLogger = { ...realLoggerNs };
 
@@ -91,6 +92,86 @@ describe('ConnectionManager lock loss', () => {
 
     expect(JSON.parse(send.mock.calls[0][0] as string).data.status).toBe('reconnecting');
     await manager.closeAll();
+  });
+
+  // Issue #3152: ロック喪失後の再選出 setTimeout が cleanup / closeAll 後に発火してはならない。
+  describe('ロック喪失後の再選出タイマー (Issue #3152)', () => {
+    const setup = () => {
+      const lockService = {
+        stopLockRefresh: jest.fn(),
+        releaseLock: jest.fn().mockResolvedValue(true),
+      } as unknown as DistributedLockService;
+      const manager = new ConnectionManager(lockService, {} as PubSubService);
+      // private メンバーを差し替える/呼ぶためのテスト用ビュー。
+      const internals = manager as unknown as {
+        tryBecomeLeader: (username: string) => Promise<void>;
+        handleLockLost: (username: string) => Promise<void>;
+        connections: Map<string, ConnectionInfo>;
+      };
+      const tryBecomeLeader = jest.fn().mockResolvedValue(undefined);
+      internals.tryBecomeLeader = tryBecomeLeader;
+      const client = { readyState: WebSocket.OPEN, send: jest.fn(), close: jest.fn() } as unknown as WebSocket;
+      const connection: ConnectionInfo = {
+        username: 'streamer',
+        tiktokService: null,
+        clients: new Set([client]),
+        isLeader: true,
+        sessionId: 'session',
+        renderToken: null,
+        connecting: false,
+        pendingMessages: [],
+      };
+      internals.connections.set('streamer', connection);
+      return { manager, internals, tryBecomeLeader, client, connection };
+    };
+
+    it('待機後は再選出を試みる', async () => {
+      jest.useFakeTimers();
+      try {
+        const { manager, internals, tryBecomeLeader } = setup();
+        await internals.handleLockLost('streamer');
+        expect(tryBecomeLeader).not.toHaveBeenCalled();
+
+        jest.advanceTimersByTime(5000);
+        expect(tryBecomeLeader).toHaveBeenCalledWith('streamer');
+        await manager.closeAll();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('closeAll 後は再選出タイマーが発火しない', async () => {
+      jest.useFakeTimers();
+      try {
+        const { manager, internals, tryBecomeLeader, connection } = setup();
+        await internals.handleLockLost('streamer');
+        expect(connection.reelectTimer).toBeDefined();
+
+        await manager.closeAll();
+        expect(connection.reelectTimer).toBeUndefined();
+
+        jest.advanceTimersByTime(5000);
+        expect(tryBecomeLeader).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('最後の client 退出による cleanupConnection 後は再選出タイマーが発火しない', async () => {
+      jest.useFakeTimers();
+      try {
+        const { manager, internals, tryBecomeLeader, client, connection } = setup();
+        await internals.handleLockLost('streamer');
+
+        await manager.removeClient('streamer', client);
+        expect(connection.reelectTimer).toBeUndefined();
+
+        jest.advanceTimersByTime(5000);
+        expect(tryBecomeLeader).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });
 
